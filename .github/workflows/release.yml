@@ -1,0 +1,59 @@
+name: Build and Release Railax
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: '8.0.x'
+        
+    - name: Restore dependencies
+      run: dotnet restore UserModule.csproj
+      
+    - name: Build and Publish
+      run: |
+        dotnet publish UserModule.csproj `
+          -c Release `
+          -r win-x64 `
+          --self-contained true `
+          -p:PublishSingleFile=true `
+          -p:IncludeNativeLibrariesForSelfExtract=true `
+          -p:EnableCompressionInSingleFile=true `
+          -p:PublishReadyToRun=true
+      
+    - name: Get version from tag
+      id: version
+      run: |
+        $version = "${{ github.ref_name }}" -replace 'v', ''
+        echo "VERSION=$version" >> $env:GITHUB_OUTPUT
+      shell: pwsh
+      
+    - name: Rename executable
+      run: |
+        $source = "bin\Release\net8.0-windows\win-x64\publish\Railax.exe"
+        $dest = "bin\Release\net8.0-windows\win-x64\publish\Railax-${{ steps.version.outputs.VERSION }}.exe"
+        Copy-Item $source $dest
+      shell: pwsh
+      
+    - name: Create Release
+      uses: softprops/action-gh-release@v1
+      with:
+        files: |
+          bin/Release/net8.0-windows/win-x64/publish/Railax-${{ steps.version.outputs.VERSION }}.exe
+          bin/Release/net8.0-windows/win-x64/publish/Railax.exe
+        draft: false
+        prerelease: false
+        generate_release_notes: true
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
